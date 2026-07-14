@@ -15,8 +15,25 @@ struct InkStreakRootHost: View {
     @Bindable var coordinator: InkStreakCoordinator
     @State private var puzzleBook: InkStreakBook?
     @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "inkstreak.onboarded.v1")
+    @State private var isBootstrapped = false
 
     var body: some View {
+        Group {
+            if isBootstrapped {
+                bootstrappedContent
+            } else {
+                ProgressView().tint(InkTheme.terracotta)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(InkTheme.paper.ignoresSafeArea())
+            }
+        }
+        .task {
+            await InkStreakFactory.shared.bootstrap()
+            isBootstrapped = true
+        }
+    }
+
+    private var bootstrappedContent: some View {
         NavigationStack(path: $coordinator.path) {
             FlowCanvasView(coordinator: coordinator)
                 .navigationDestination(for: InkStreakRoute.self) { route in
@@ -72,7 +89,6 @@ struct InkStreakRootHost: View {
             InkStreakOnboardingView(isPresented: $showOnboarding)
                 .preferredColorScheme(.light)
         }
-        .task { await InkStreakFactory.shared.bootstrap() }
     }
 }
 

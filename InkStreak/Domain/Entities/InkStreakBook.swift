@@ -4,7 +4,7 @@ enum InkStreakMetadata {
     static let name = "Ink Streak"
     static let tagline = "One book. One ritual. Keep the ink flowing."
     static let version = "2.0.0-flow"
-    static let seedKey = "com.inkstreak.didSeed.v3"
+    static let seedKey = "com.inkstreak.didSeed.v5"
     static let cameraPrompt = "Dip the pen — scan an ISBN to begin a new flow"
     static let practitioner = "Flow Keeper"
     static let unit = "drops"

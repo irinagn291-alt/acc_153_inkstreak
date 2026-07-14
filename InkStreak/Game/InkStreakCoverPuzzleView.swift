@@ -18,11 +18,14 @@ struct InkStreakCoverPuzzleView: View {
             InkTheme.paper.ignoresSafeArea()
             VStack(spacing: 20) {
                 header
+                    .zIndex(2)
                 puzzleBoard
+                    .zIndex(1)
                 footer
+                    .zIndex(2)
             }
             .padding()
-            if solved { winOverlay }
+            if solved { winOverlay.zIndex(3) }
         }
         .task(id: book.id) { await loadCover() }
     }
@@ -30,8 +33,12 @@ struct InkStreakCoverPuzzleView: View {
     private var header: some View {
         HStack {
             Button { dismiss() } label: {
-                Image(systemName: "xmark").foregroundStyle(InkTheme.ink)
+                Image(systemName: "xmark")
+                    .foregroundStyle(InkTheme.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             Spacer()
             VStack(spacing: 2) {
                 Text(InkStreakArcadeGame.coverPuzzle.title)
@@ -46,6 +53,7 @@ struct InkStreakCoverPuzzleView: View {
             Text("\(moves)")
                 .font(InkTheme.serifHeadline)
                 .foregroundStyle(InkTheme.terracotta)
+                .frame(minWidth: 44, alignment: .trailing)
         }
     }
 
@@ -61,7 +69,8 @@ struct InkStreakCoverPuzzleView: View {
                 }
             }
             .frame(width: side, height: side)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .contentShape(Rectangle())
         }
         .aspectRatio(1, contentMode: .fit)
         .padding(.horizontal, 8)
@@ -79,16 +88,18 @@ struct InkStreakCoverPuzzleView: View {
                     blankTile
                 } else if let cover {
                     PuzzleTileImage(image: cover, row: source.row, col: source.col, gridSize: gridSize)
+                        .allowsHitTesting(false)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(InkTheme.paper, lineWidth: 1))
                 } else {
                     numberedTile(tile)
                 }
             }
             .frame(width: size, height: size)
+            .contentShape(Rectangle())
             .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
-        .disabled(isBlank || solved || loading)
+        .disabled(isBlank || solved)
         .opacity(isBlank ? 0.55 : 1)
     }
 
@@ -122,6 +133,9 @@ struct InkStreakCoverPuzzleView: View {
             Button("Shuffle", action: reshuffle)
                 .font(InkTheme.serifBody)
                 .foregroundStyle(InkTheme.terracotta)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
                 .disabled(solved)
         }
     }
@@ -205,8 +219,11 @@ private struct PuzzleTileImage: View {
                     x: -geo.size.width * CGFloat(col),
                     y: -geo.size.height * CGFloat(row)
                 )
+                .allowsHitTesting(false)
         }
         .clipped()
+        .compositingGroup()
+        .allowsHitTesting(false)
     }
 }
 
