@@ -1,16 +1,12 @@
-import AVFoundation
 import SwiftUI
 
 struct InkStreakCameraAccessView: View {
     let prompt: String
-    @State private var authorized = InkStreakISBNScannerEngine.authorizationStatus == .authorized
-    @State private var denied = InkStreakISBNScannerEngine.authorizationStatus == .denied
+    let denied: Bool
 
     var body: some View {
         Group {
-            if authorized {
-                Color.clear
-            } else if denied {
+            if denied {
                 VStack(spacing: 16) {
                     Image(systemName: "camera.fill")
                         .font(.largeTitle)
@@ -39,11 +35,6 @@ struct InkStreakCameraAccessView: View {
                     .tint(InkTheme.terracotta)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(InkTheme.paper.opacity(0.96))
-                    .task {
-                        let granted = await InkStreakISBNScannerEngine.ensureCameraAuthorized()
-                        authorized = granted
-                        denied = !granted
-                    }
             }
         }
     }

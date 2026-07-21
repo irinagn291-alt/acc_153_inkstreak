@@ -2,7 +2,7 @@ import AVFoundation
 import UIKit
 import Vision
 
-enum InkISBNDecoder {
+nonisolated enum InkISBNDecoder: Sendable {
     static let symbologies: [VNBarcodeSymbology] = [.ean13, .ean8, .qr, .code128]
 
     static func parse(_ payload: String) -> String? {
@@ -41,7 +41,7 @@ enum InkLensPermission {
     }
 }
 
-final class InkBlotFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+nonisolated final class InkBlotFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let normalize: @Sendable (String) -> String?
     private let emit: @Sendable (String) -> Void
     private let gate = NSLock()
@@ -98,65 +98,114 @@ final class InkBlotFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBufferD
     }
 }
 
+/// Owns AVCaptureSession off the MainActor (project uses SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor).
+nonisolated final class InkBlotCaptureEngine: @unchecked Sendable {
+    let session = AVCaptureSession()
+    private let work = DispatchQueue(label: "inkstreak.blot.scan")
+    private var watcher: InkBlotFrameWatcher?
+
+    func wire(emit: @escaping @Sendable (String) -> Void, onReady: @escaping @Sendable () -> Void) {
+        work.async {
+            let watcher = InkBlotFrameWatcher(
+                normalize: { InkISBNDecoder.parse($0) },
+                emit: emit
+            )
+            self.watcher = watcher
+            self.session.beginConfiguration()
+            if self.session.canSetSessionPreset(.hd1280x720) {
+                self.session.sessionPreset = .hd1280x720
+            } else if self.session.canSetSessionPreset(.high) {
+                self.session.sessionPreset = .high
+            }
+            guard let cam = AVCaptureDevice.default(for: .video),
+                  let input = try? AVCaptureDeviceInput(device: cam),
+                  self.session.canAddInput(input) else {
+                self.session.commitConfiguration()
+                return
+            }
+            self.session.addInput(input)
+            let out = AVCaptureVideoDataOutput()
+            out.alwaysDiscardsLateVideoFrames = true
+            out.setSampleBufferDelegate(watcher, queue: self.work)
+            guard self.session.canAddOutput(out) else {
+                self.session.commitConfiguration()
+                return
+            }
+            self.session.addOutput(out)
+            self.session.commitConfiguration()
+            onReady()
+        }
+    }
+
+    func startRunning() {
+        work.async { if !self.session.isRunning { self.session.startRunning() } }
+    }
+
+    func stopRunning() {
+        work.async { if self.session.isRunning { self.session.stopRunning() } }
+    }
+
+    func resetWatcher() {
+        watcher?.reset()
+    }
+}
+
 final class InkBlotCaptureController: UIViewController {
     var onDetect: ((String) -> Void)?
-    private let work = DispatchQueue(label: "inkstreak.blot.scan")
-    private let session = AVCaptureSession()
+    private let engine = InkBlotCaptureEngine()
     private var previewLayer: AVCaptureVideoPreviewLayer?
-    private var watcher: InkBlotFrameWatcher?
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        work.async { self.wireCamera() }
+        engine.wire(
+            emit: { [weak self] isbn in
+                Task { @MainActor in
+                    self?.onDetect?(isbn)
+                }
+            },
+            onReady: { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    let layer = AVCaptureVideoPreviewLayer(session: self.engine.session)
+                    layer.videoGravity = .resizeAspectFill
+                    layer.frame = self.view.bounds
+                    self.view.layer.insertSublayer(layer, at: 0)
+                    self.previewLayer = layer
+                    self.applyPreviewOrientation()
+                }
+            }
+        )
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
+        applyPreviewOrientation()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        watcher?.reset()
-        work.async { if !self.session.isRunning { self.session.startRunning() } }
+        engine.resetWatcher()
+        engine.startRunning()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        work.async { if self.session.isRunning { self.session.stopRunning() } }
+        engine.stopRunning()
     }
 
-    private func wireCamera() {
-        let watcher = InkBlotFrameWatcher(
-            normalize: { InkISBNDecoder.parse($0) },
-            emit: { [weak self] isbn in self?.onDetect?(isbn) }
-        )
-        self.watcher = watcher
-        session.beginConfiguration()
-        session.sessionPreset = .hd1280x720
-        guard let cam = AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: cam),
-              session.canAddInput(input) else {
-            session.commitConfiguration()
-            return
+    private func applyPreviewOrientation() {
+        guard let connection = previewLayer?.connection else { return }
+        let angle: CGFloat
+        switch view.window?.windowScene?.interfaceOrientation {
+        case .portraitUpsideDown: angle = 270
+        case .landscapeLeft: angle = 180
+        case .landscapeRight: angle = 0
+        default: angle = 90
         }
-        session.addInput(input)
-        let out = AVCaptureVideoDataOutput()
-        out.alwaysDiscardsLateVideoFrames = true
-        out.setSampleBufferDelegate(watcher, queue: work)
-        guard session.canAddOutput(out) else {
-            session.commitConfiguration()
-            return
-        }
-        session.addOutput(out)
-        session.commitConfiguration()
-        DispatchQueue.main.async {
-            let layer = AVCaptureVideoPreviewLayer(session: self.session)
-            layer.videoGravity = .resizeAspectFill
-            layer.frame = self.view.bounds
-            self.view.layer.insertSublayer(layer, at: 0)
-            self.previewLayer = layer
+        if connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
         }
     }
 }

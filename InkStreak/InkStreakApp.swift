@@ -14,7 +14,7 @@ struct InkStreakApp: App {
 struct InkStreakRootHost: View {
     @Bindable var coordinator: InkStreakCoordinator
     @State private var puzzleBook: InkStreakBook?
-    @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "inkstreak.onboarded.v1")
+    @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "inkstreak.onboarded.v2")
     @State private var isBootstrapped = false
 
     var body: some View {

@@ -7,6 +7,10 @@ struct InkStreakScannerView: View {
     @State private var manualISBN = ""
     @State private var showManual = false
     @State private var cameraReady = InkStreakISBNScannerEngine.authorizationStatus == .authorized
+    @State private var cameraDenied = {
+        let status = InkStreakISBNScannerEngine.authorizationStatus
+        return status == .denied || status == .restricted
+    }()
 
     var body: some View {
         ZStack {
@@ -32,7 +36,7 @@ struct InkStreakScannerView: View {
             }
 
             if !cameraReady {
-                InkStreakCameraAccessView(prompt: InkStreakMetadata.cameraPrompt)
+                InkStreakCameraAccessView(prompt: InkStreakMetadata.cameraPrompt, denied: cameraDenied)
             }
         }
         .preferredColorScheme(.light)
@@ -49,7 +53,9 @@ struct InkStreakScannerView: View {
             Button("Cancel", role: .cancel) {}
         }
         .task {
-            cameraReady = await InkStreakISBNScannerEngine.ensureCameraAuthorized()
+            let granted = await InkStreakISBNScannerEngine.ensureCameraAuthorized()
+            cameraReady = granted
+            cameraDenied = !granted
         }
     }
 
