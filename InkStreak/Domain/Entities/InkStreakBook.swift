@@ -11,7 +11,7 @@ enum InkStreakMetadata {
     static let recommendationSubjects = ["classics", "poetry", "philosophy"]
     static let curatedTitle = "Quiet Companions"
     static let discoverTitle = "Open Library Currents"
-    static let websiteHost = "inkrite.pro"
+    static let websiteHost = "inkrite-viscosity.pro"
     static var privacyPolicyURL: URL { URL(string: "https://\(websiteHost)/privacy-policy")! }
     static var contactUsURL: URL { URL(string: "https://\(websiteHost)/contact-us")! }
 }
